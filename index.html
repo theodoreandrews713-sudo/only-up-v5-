@@ -237,11 +237,22 @@ function renderDashboard(){
 async function refresh(){
   $('feedStatus').textContent = 'Market data connection: Connecting...';
 
+  const names = Object.keys(symbols);
+
   const results = await Promise.allSettled(
-    Object.keys(symbols).map(loadSymbol)
+    names.map(loadSymbol)
   );
 
-  const successful = results.filter(x=>x.status==='fulfilled').length;
+  const failedMarkets = [];
+
+  results.forEach((result,index)=>{
+    if(result.status === 'rejected'){
+      failedMarkets.push(names[index]);
+      delete signals[names[index]];
+    }
+  });
+
+  const successful = names.length - failedMarkets.length;
 
   if(successful === 0){
     $('feedStatus').textContent = 'Market data connection: ERROR';
@@ -250,13 +261,13 @@ async function refresh(){
   }
 
   $('feedStatus').textContent =
-    successful === 3
+    failedMarkets.length === 0
       ? 'Market data connection: LIVE'
-      : 'Market data connection: PARTIAL';
+      : 'Market data connection: PARTIAL — Failed: ' +
+        failedMarkets.join(', ');
 
   renderDashboard();
 }
-
 function checkSignal(){
   renderDashboard();
 }
