@@ -4,7 +4,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ONLY UP V5.1</title>
+<title>ONLY UP V5.2</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#080b12;color:#fff;font-family:Arial,sans-serif;padding:20px}
@@ -41,10 +42,11 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
 }
 </style>
 </head>
+
 <body>
 
 <header>
- <div class="logo">ONLY UP 🚀 V5.1</div>
+ <div class="logo">ONLY UP 🚀 V5.2</div>
  <div class="status">● PAPER MODE</div>
 </header>
 
@@ -56,14 +58,17 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
   <h3>Paper Balance</h3>
   <div class="value" id="balance">$1,000.00</div>
  </div>
+
  <div class="card">
   <h3>Total Realized P/L</h3>
   <div class="value green" id="profit">$0.00</div>
  </div>
+
  <div class="card">
   <h3>Open Positions</h3>
   <div class="value" id="trades">0</div>
  </div>
+
  <div class="card">
   <h3>Unrealized P/L</h3>
   <div class="value" id="unrealized">$0.00</div>
@@ -93,7 +98,7 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
    <div class="value green">2%</div>
   </div>
  </div>
- <p class="sub">Each paper position has its own stop-loss and take-profit. Exits are checked after market data refreshes.</p>
+ <p class="sub">Paper exits are checked only when fresh market prices arrive. These are simulated thresholds, not guaranteed execution prices.</p>
 </div>
 
 <div class="card">
@@ -108,7 +113,9 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
  <h3>SIGNAL HISTORY</h3>
  <div class="table-wrap">
   <table>
-   <thead><tr><th>TIME</th><th>MARKET</th><th>SIGNAL</th><th>SCORE</th></tr></thead>
+   <thead>
+    <tr><th>TIME</th><th>MARKET</th><th>SIGNAL</th><th>SCORE</th></tr>
+   </thead>
    <tbody id="signalHistory">
     <tr><td colspan="4">No signals recorded yet</td></tr>
    </tbody>
@@ -131,8 +138,12 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
   <table>
    <thead>
     <tr>
-     <th>MARKET</th><th>ENTRY</th><th>CURRENT</th>
-     <th>STOP-LOSS</th><th>TAKE-PROFIT</th><th>UNREALIZED P/L</th>
+     <th>MARKET</th>
+     <th>ENTRY</th>
+     <th>CURRENT</th>
+     <th>STOP-LOSS</th>
+     <th>TAKE-PROFIT</th>
+     <th>UNREALIZED P/L</th>
     </tr>
    </thead>
    <tbody id="positions">
@@ -146,17 +157,23 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
  <h3>TRADE HISTORY</h3>
  <div class="table-wrap">
   <table>
-   <thead><tr><th>MARKET</th><th>ACTION</th><th>AMOUNT</th><th>RESULT</th></tr></thead>
+   <thead>
+    <tr><th>TIME</th><th>MARKET</th><th>ACTION</th><th>AMOUNT</th><th>RESULT</th></tr>
+   </thead>
    <tbody id="history">
-    <tr><td colspan="4">No trades yet</td></tr>
+    <tr><td colspan="5">No trades yet</td></tr>
    </tbody>
   </table>
  </div>
 </div>
 
-<footer>ONLY UP V5.1 • PAPER TRADING ONLY • NOT FINANCIAL ADVICE</footer>
+<footer>ONLY UP V5.2 • PAPER TRADING ONLY • NOT FINANCIAL ADVICE</footer>
 
 <script>
+"use strict";
+
+// ACCOUNT AND RISK SETTINGS
+
 let balance=1000;
 let profit=0;
 let openPositions=[];
@@ -164,6 +181,7 @@ let nextPositionId=1;
 
 const STOP_LOSS=0.01;
 const TAKE_PROFIT=0.02;
+const STORAGE_KEY="onlyUpV52PaperAccount";
 
 const symbols={
  "BTC/USD":"BTC-USD",
@@ -174,10 +192,79 @@ const symbols={
 let prices={};
 let candles={};
 let signals={};
+
 let signalHistory=[];
 let lastRecordedSignals={};
+let tradeHistory=[];
 
 const $=id=>document.getElementById(id);
+
+
+// SAVE AND RESTORE PAPER ACCOUNT
+
+function saveState(){
+ try{
+  const state={
+   balance,
+   profit,
+   openPositions,
+   nextPositionId,
+   signalHistory,
+   lastRecordedSignals,
+   tradeHistory
+  };
+
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+ }catch(error){
+  console.warn("Could not save paper account.",error);
+ }
+}
+
+function loadState(){
+ try{
+  const saved=localStorage.getItem(STORAGE_KEY);
+  if(!saved)return;
+
+  const state=JSON.parse(saved);
+
+  if(Number.isFinite(state.balance))balance=state.balance;
+  if(Number.isFinite(state.profit))profit=state.profit;
+
+  if(Array.isArray(state.openPositions)){
+   openPositions=state.openPositions.filter(p=>
+    p&&Number.isFinite(p.id)&&
+    Number.isFinite(p.entryPrice)&&
+    Number.isFinite(p.amount)&&
+    Number.isFinite(p.units)&&
+    Number.isFinite(p.stopLoss)&&
+    Number.isFinite(p.takeProfit)&&
+    symbols[p.market]
+   );
+  }
+
+  if(Number.isFinite(state.nextPositionId)){
+   nextPositionId=state.nextPositionId;
+  }
+
+  if(Array.isArray(state.signalHistory)){
+   signalHistory=state.signalHistory.slice(0,20);
+  }
+
+  if(state.lastRecordedSignals&&typeof state.lastRecordedSignals==="object"){
+   lastRecordedSignals=state.lastRecordedSignals;
+  }
+
+  if(Array.isArray(state.tradeHistory)){
+   tradeHistory=state.tradeHistory.slice(0,100);
+  }
+
+ }catch(error){
+  console.warn("Saved paper account could not be restored.",error);
+ }
+}
+
+
+// DISPLAY HELPERS
 
 function money(value){
  return (value<0?"-$":"$")+Math.abs(value).toFixed(2);
@@ -185,7 +272,11 @@ function money(value){
 
 function formatPrice(market,price){
  if(!Number.isFinite(price))return "--";
- if(market==="EUR/USD")return price.toFixed(5);
+
+ if(market==="EUR/USD"){
+  return price.toFixed(5);
+ }
+
  return price.toLocaleString("en-US",{
   minimumFractionDigits:2,
   maximumFractionDigits:2
@@ -199,33 +290,94 @@ function update(){
 
  const unrealized=openPositions.reduce((total,p)=>{
   const current=prices[p.market];
+
   if(!Number.isFinite(current))return total;
+
   return total+(current-p.entryPrice)*p.units;
  },0);
 
  $("unrealized").textContent=money(unrealized);
+
  $("profit").className="value "+(profit>=0?"green":"red");
  $("unrealized").className="value "+(unrealized>=0?"green":"red");
 
  renderPositions();
 }
 
-function addTradeHistory(market,action,amount,result){
- const table=$("history");
 
- if(table.querySelector('td[colspan="4"]')){
-  table.innerHTML="";
+// TRADE HISTORY
+
+function renderTradeHistory(){
+ const table=$("history");
+ table.innerHTML="";
+
+ if(tradeHistory.length===0){
+  table.innerHTML='<tr><td colspan="5">No trades yet</td></tr>';
+  return;
  }
 
- const row=document.createElement("tr");
+ tradeHistory.forEach(item=>{
+  const row=document.createElement("tr");
 
- [market,action,money(amount),result].forEach(value=>{
-  const cell=document.createElement("td");
-  cell.textContent=value;
-  row.appendChild(cell);
+  [
+   item.time,
+   item.market,
+   item.action,
+   money(item.amount),
+   item.result
+  ].forEach(value=>{
+   const cell=document.createElement("td");
+   cell.textContent=value;
+   row.appendChild(cell);
+  });
+
+  table.appendChild(row);
+ });
+}
+
+function addTradeHistory(market,action,amount,result){
+ tradeHistory.unshift({
+  time:new Date().toLocaleTimeString(),
+  market,
+  action,
+  amount,
+  result
  });
 
- table.prepend(row);
+ tradeHistory=tradeHistory.slice(0,100);
+
+ renderTradeHistory();
+ saveState();
+}
+
+
+// SIGNAL HISTORY
+
+function renderSignalHistory(){
+ const table=$("signalHistory");
+ table.innerHTML="";
+
+ if(signalHistory.length===0){
+  table.innerHTML='<tr><td colspan="4">No signals recorded yet</td></tr>';
+  return;
+ }
+
+ signalHistory.forEach(item=>{
+  const row=document.createElement("tr");
+
+  [
+   item.time,
+   item.market,
+   item.action,
+   item.score+"/100"
+  ].forEach(value=>{
+   const cell=document.createElement("td");
+   cell.textContent=value;
+   row.appendChild(cell);
+  });
+
+  table.appendChild(row);
+ });
 }
 
 function recordSignal(market,result){
@@ -242,74 +394,136 @@ function recordSignal(market,result){
 
  signalHistory=signalHistory.slice(0,20);
 
- const table=$("signalHistory");
- table.innerHTML="";
+ renderSignalHistory();
+ saveState();
+}
 
- signalHistory.forEach(item=>{
-  const row=document.createElement("tr");
 
-  [item.time,item.market,item.action,item.score+"/100"].forEach(value=>{
-   const cell=document.createElement("td");
-   cell.textContent=value;
-   row.appendChild(cell);
-  });
+// TECHNICAL INDICATORS
 
-  table.appendChild(row);
- });
+function sma(values,period){
+ if(values.length<period)return null;
+
+ const recent=values.slice(-period);
+
+ return recent.reduce((a,b)=>a+b,0)/period;
+}
+
+// EMA seeded with an initial SMA.
+
+function emaSeries(values,period){
+ const result=new Array(values.length).fill(null);
+
+ if(values.length<period)return result;
+
+ const multiplier=2/(period+1);
+
+ let previous=values
+  .slice(0,period)
+  .reduce((a,b)=>a+b,0)/period;
+
+ result[period-1]=previous;
+
+ for(let i=period;i<values.length;i++){
+  previous=(values[i]-previous)*multiplier+previous;
+  result[i]=previous;
+ }
+
+ return result;
+}
+
+// Wilder-style RSI.
+
+function calculateRSI(closes,period=14){
+ if(closes.length<=period)return null;
+
+ let gains=0;
+ let losses=0;
+
+ for(let i=1;i<=period;i++){
+  const change=closes[i]-closes[i-1];
+
+  if(change>0)gains+=change;
+  else losses-=change;
+ }
+
+ let averageGain=gains/period;
+ let averageLoss=losses/period;
+
+ for(let i=period+1;i<closes.length;i++){
+  const change=closes[i]-closes[i-1];
+
+  const gain=Math.max(change,0);
+  const loss=Math.max(-change,0);
+
+  averageGain=((averageGain*(period-1))+gain)/period;
+  averageLoss=((averageLoss*(period-1))+loss)/period;
+ }
+
+ if(averageLoss===0){
+  return averageGain===0?50:100;
+ }
+
+ return 100-(100/(1+averageGain/averageLoss));
 }
 
 function calcSignal(symbol){
  const data=candles[symbol];
 
- if(!data||data.length<30){
+ if(!data||data.length<35){
   return {
-   action:"WAIT",score:0,
-   reason:"Not enough candle data.",rsi:null
+   action:"WAIT",
+   score:0,
+   reason:"Not enough completed candle data.",
+   rsi:null
   };
  }
 
  const closes=data.map(x=>x.close);
 
- function sma(values,period){
-  const recent=values.slice(-period);
-  return recent.reduce((a,b)=>a+b,0)/period;
- }
-
- function emaSeries(values,period){
-  const multiplier=2/(period+1);
-  let previous=values[0];
-  const result=[previous];
-
-  for(let i=1;i<values.length;i++){
-   previous=(values[i]-previous)*multiplier+previous;
-   result.push(previous);
-  }
-  return result;
+ if(closes.some(x=>!Number.isFinite(x))){
+  return {
+   action:"WAIT",
+   score:0,
+   reason:"Invalid candle data.",
+   rsi:null
+  };
  }
 
  const fast=sma(closes,9);
  const slow=sma(closes,21);
 
- let gains=0;
- let losses=0;
-
- for(let i=closes.length-14;i<closes.length;i++){
-  const change=closes[i]-closes[i-1];
-  if(change>0)gains+=change;
-  else losses-=change;
- }
-
- const rsi=losses===0
-  ?(gains===0?50:100)
-  :100-(100/(1+gains/losses));
+ const rsi=calculateRSI(closes,14);
 
  const ema12=emaSeries(closes,12);
  const ema26=emaSeries(closes,26);
- const macd=ema12.map((value,index)=>value-ema26[index]);
+
+ const macd=[];
+
+ for(let i=0;i<closes.length;i++){
+  if(ema12[i]!==null&&ema26[i]!==null){
+   macd.push(ema12[i]-ema26[i]);
+  }
+ }
+
  const macdSignal=emaSeries(macd,9);
 
  const currentMACD=macd[macd.length-1];
  const currentSignal=macdSignal[macdSignal.length-1];
+
+ if(
+  fast===null||
+  slow===null||
+  rsi===null||
+  currentSignal===null
+ ){
+  return {
+   action:"WAIT",
+   score:0,
+   reason:"Indicator calculation incomplete.",
+   rsi:null
+  };
+ }
 
  const buyChecks=[
   fast>slow,
@@ -323,11 +537,17 @@ function calcSignal(symbol){
   rsi>=32&&rsi<50
  ];
 
- const buyScore=Math.round(buyChecks.filter(Boolean).length/3*100);
- const sellScore=Math.round(sellChecks.filter(Boolean).length/3*100);
+ const buyScore=Math.round(
+  buyChecks.filter(Boolean).length/3*100
+ );
+
+ const sellScore=Math.round(
+  sellChecks.filter(Boolean).length/3*100
+ );
 
  let action="WAIT";
  let score=Math.max(buyScore,sellScore);
+
  let reason="Indicators do not fully agree. Waiting for confirmation.";
 
  if(buyScore===100){
@@ -339,9 +559,15 @@ function calcSignal(symbol){
  }
 
  return {
-  action,score,reason,rsi:Number(rsi.toFixed(2))
+  action,
+  score,
+  reason,
+  rsi:Number(rsi.toFixed(2))
  };
 }
+
+
+// MARKET DATA
 
 async function loadSymbol(name){
  if(name==="EUR/USD"){
@@ -350,49 +576,94 @@ async function loadSymbol(name){
    {cache:"no-store"}
   );
 
-  if(!response.ok)throw new Error("EUR/USD Worker unavailable");
+  if(!response.ok){
+   throw new Error("EUR/USD Worker unavailable");
+  }
 
   const data=await response.json();
-  prices[name]=Number(data.price);
 
-  candles[name]=data.candles.map(x=>({
+  const price=Number(data.price);
+
+  if(!Number.isFinite(price)||price<=0){
+   throw new Error("Invalid EUR/USD price");
+  }
+
+  if(!Array.isArray(data.candles)){
+   throw new Error("EUR/USD candle data unavailable");
+  }
+
+  const cleanCandles=data.candles.map(x=>({
    close:Number(x.close)
-  }));
+  })).filter(x=>Number.isFinite(x.close)&&x.close>0);
 
+  if(cleanCandles.length<35){
+   throw new Error("Not enough EUR/USD candles");
+  }
+
+  prices[name]=price;
+  candles[name]=cleanCandles;
   signals[name]=calcSignal(name);
+
   recordSignal(name,signals[name]);
+
   return;
  }
 
  const symbol=symbols[name];
 
- const [ticker,klines]=await Promise.all([
+ const [tickerResponse,candleResponse]=await Promise.all([
   fetch(
    `https://api.exchange.coinbase.com/products/${symbol}/ticker`,
    {cache:"no-store",headers:{"Accept":"application/json"}}
   ),
+
   fetch(
    `https://api.exchange.coinbase.com/products/${symbol}/candles?granularity=900`,
    {cache:"no-store",headers:{"Accept":"application/json"}}
   )
  ]);
 
- if(!ticker.ok||!klines.ok){
+ if(!tickerResponse.ok||!candleResponse.ok){
   throw new Error("Market data unavailable: "+name);
  }
 
- const t=await ticker.json();
- const k=await klines.json();
+ const ticker=await tickerResponse.json();
+ const rawCandles=await candleResponse.json();
 
- prices[name]=Number(t.price);
+ const price=Number(ticker.price);
 
- candles[name]=k.slice().reverse().map(x=>({
-  close:Number(x[4])
- }));
+ if(!Number.isFinite(price)||price<=0){
+  throw new Error("Invalid price: "+name);
+ }
 
+ if(!Array.isArray(rawCandles)||rawCandles.length<36){
+  throw new Error("Not enough candles: "+name);
+ }
+
+ // Coinbase sends newest candles first.
+ // Reverse into chronological order and exclude
+ // the newest potentially unfinished candle.
+
+ const cleanCandles=rawCandles
+  .slice()
+  .reverse()
+  .slice(0,-1)
+  .map(x=>({close:Number(x[4])}))
+  .filter(x=>Number.isFinite(x.close)&&x.close>0);
+
+ if(cleanCandles.length<35){
+  throw new Error("Not enough completed candles: "+name);
+ }
+
+ prices[name]=price;
+ candles[name]=cleanCandles;
  signals[name]=calcSignal(name);
+
  recordSignal(name,signals[name]);
 }
+
+
+// OPEN POSITION TRACKER
 
 function renderPositions(){
  const table=$("positions");
@@ -405,6 +676,7 @@ function renderPositions(){
 
  openPositions.forEach(position=>{
   const current=prices[position.market];
+
   const unrealized=Number.isFinite(current)
    ?(current-position.entryPrice)*position.units
    :0;
@@ -417,13 +689,17 @@ function renderPositions(){
    formatPrice(position.market,current),
    formatPrice(position.market,position.stopLoss),
    formatPrice(position.market,position.takeProfit),
-   money(unrealized)
+   Number.isFinite(current)?money(unrealized):"Waiting for fresh price"
   ];
 
   values.forEach((value,index)=>{
    const cell=document.createElement("td");
    cell.textContent=value;
-   if(index===5)cell.className=unrealized>=0?"green":"red";
+
+   if(index===5&&Number.isFinite(current)){
+    cell.className=unrealized>=0?"green":"red";
+   }
+
    row.appendChild(cell);
   });
 
@@ -431,13 +707,19 @@ function renderPositions(){
  });
 }
 
+
+// DASHBOARD SIGNAL DISPLAY
+
 function renderDashboard(){
  const selected=$("market").value;
 
  if(selected==="ALL MARKETS"){
   const available=Object.keys(signals);
 
-  $("signal").textContent=available.length?"MULTI-MARKET":"WAITING";
+  $("signal").textContent=
+   available.length?"MULTI-MARKET":"WAITING";
+
+  $("signal").className="value";
 
   $("signalDetails").textContent=available.length
    ?available.map(name=>
@@ -447,6 +729,7 @@ function renderDashboard(){
 
   $("signalScore").textContent=
    "Individual market scores shown in signal history.";
+
   return;
  }
 
@@ -454,12 +737,14 @@ function renderDashboard(){
 
  if(!result){
   $("signal").textContent="WAITING";
-  $("signalDetails").textContent="Waiting for market data.";
+  $("signal").className="value";
+  $("signalDetails").textContent="Waiting for fresh market data.";
   $("signalScore").textContent="Setup alignment: --";
   return;
  }
 
  $("signal").textContent=result.action;
+
  $("signal").className="value "+
   (result.action==="BUY"?"green":
    result.action==="SELL"?"red":"");
@@ -471,7 +756,12 @@ function renderDashboard(){
   `Setup alignment: ${result.score}/100 — not a win probability.`;
 }
 
+
+// POSITION CLOSING AND RISK MANAGEMENT
+
 function closePosition(position,exitPrice,reason){
+ if(!Number.isFinite(exitPrice)||exitPrice<=0)return;
+
  const proceeds=position.units*exitPrice;
  const realized=proceeds-position.amount;
 
@@ -488,10 +778,13 @@ function closePosition(position,exitPrice,reason){
  openPositions=openPositions.filter(p=>p.id!==position.id);
 }
 
-function checkRiskExits(){
+function checkRiskExits(freshMarkets){
  const positionsToCheck=[...openPositions];
 
  positionsToCheck.forEach(position=>{
+  // Only use prices successfully fetched in this update.
+  if(!freshMarkets.has(position.market))return;
+
   const current=prices[position.market];
 
   if(!Number.isFinite(current))return;
@@ -504,67 +797,120 @@ function checkRiskExits(){
  });
 
  update();
+ saveState();
 }
 
-async function refresh(){
- $("feedStatus").textContent="Market data connection: Connecting...";
 
- const names=Object.keys(symbols);
- const results=await Promise.allSettled(names.map(loadSymbol));
+// REFRESH MARKET DATA
+
+async function refreshMarkets(names){
+ const results=await Promise.allSettled(
+  names.map(loadSymbol)
+ );
+
+ const successfulMarkets=new Set();
  const failedMarkets=[];
 
  results.forEach((result,index)=>{
-  if(result.status==="rejected"){
-   failedMarkets.push(names[index]);
-   delete signals[names[index]];
+  const name=names[index];
+
+  if(result.status==="fulfilled"){
+   successfulMarkets.add(name);
+  }else{
+   failedMarkets.push(name);
+
+   // Clear stale values so failed feeds cannot
+   // be used for signals or paper risk exits.
+   delete signals[name];
+   delete prices[name];
+   delete candles[name];
   }
  });
 
- const successful=names.length-failedMarkets.length;
-
- if(successful===0){
-  $("feedStatus").textContent="Market data connection: ERROR";
-  $("signal").textContent="WAITING";
-  return;
- }
-
- $("feedStatus").textContent=failedMarkets.length===0
-  ?"Market data connection: LIVE"
-  :"Market data connection: PARTIAL — Failed: "+failedMarkets.join(", ");
-
- checkRiskExits();
- renderDashboard();
- update();
+ return {successfulMarkets,failedMarkets};
 }
+
+async function refresh(){
+ $("feedStatus").textContent=
+  "Market data connection: Connecting...";
+
+ const names=Object.keys(symbols);
+
+ try{
+  const result=await refreshMarkets(names);
+
+  if(result.successfulMarkets.size===0){
+   $("feedStatus").textContent=
+    "Market data connection: ERROR — No feeds available.";
+
+   renderDashboard();
+   update();
+   return;
+  }
+
+  $("feedStatus").textContent=
+   result.failedMarkets.length===0
+    ?"Market data connection: LIVE"
+    :"Market data connection: PARTIAL — Failed: "+
+      result.failedMarkets.join(", ");
+
+  checkRiskExits(result.successfulMarkets);
+  renderDashboard();
+  update();
+
+ }catch(error){
+  $("feedStatus").textContent="Market data refresh failed.";
+  console.error(error);
+ }
+}
+
+
+// MANUAL SIGNAL CHECK
 
 async function checkSignal(){
  const button=$("checkButton");
+
  button.disabled=true;
  button.textContent="UPDATING...";
 
  try{
   const selected=$("market").value;
 
-  if(selected==="ALL MARKETS"){
-   await Promise.all(Object.keys(symbols).map(loadSymbol));
+  const names=selected==="ALL MARKETS"
+   ?Object.keys(symbols)
+   :[selected];
+
+  const result=await refreshMarkets(names);
+
+  if(result.successfulMarkets.size===0){
+   $("feedStatus").textContent=
+    "Market data refresh failed. Try again.";
   }else{
-   await loadSymbol(selected);
+   $("feedStatus").textContent=
+    result.failedMarkets.length===0
+     ?"Market data connection: LIVE — Just refreshed"
+     :"Market data connection: PARTIAL — Failed: "+
+       result.failedMarkets.join(", ");
   }
 
-  checkRiskExits();
+  checkRiskExits(result.successfulMarkets);
   renderDashboard();
   update();
 
-  $("feedStatus").textContent=
-   "Market data connection: LIVE — Just refreshed";
-
  }catch(error){
-  $("feedStatus").textContent="Market data refresh failed. Try again.";
+  $("feedStatus").textContent=
+   "Market data refresh failed. Try again.";
+
+  console.error(error);
+
  }finally{
   button.disabled=false;
   button.textContent="CHECK SIGNAL";
  }
 }
+
+
+// PAPER TRADING
 
 function paperTrade(action){
  const amount=Number($("amount").value);
@@ -577,7 +923,7 @@ function paperTrade(action){
  }
 
  if(!Number.isFinite(price)||price<=0){
-  alert("Market price is not available yet.");
+  alert("Fresh market price is not available yet.");
   return;
  }
 
@@ -608,7 +954,9 @@ function paperTrade(action){
   addTradeHistory(market,"BUY",amount,"OPEN");
 
  }else if(action==="SELL"){
-  const positions=openPositions.filter(p=>p.market===market);
+  const positions=openPositions.filter(
+   p=>p.market===market
+  );
 
   if(positions.length===0){
    alert("No open position for "+market);
@@ -621,13 +969,26 @@ function paperTrade(action){
  }
 
  update();
+ saveState();
 }
+
+
+// INITIALIZE
+
+loadState();
 
 $("market").addEventListener("change",renderDashboard);
 
+renderSignalHistory();
+renderTradeHistory();
+
 update();
+renderDashboard();
+
 refresh();
+
 setInterval(refresh,30000);
+
 </script>
 </body>
 </html>
