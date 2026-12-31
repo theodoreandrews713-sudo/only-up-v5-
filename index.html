@@ -1,0 +1,153 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ONLY UP V5</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080b12;color:#fff;
+ font-family:Arial,sans-serif;padding:20px;
+}
+header{display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:25px;font-weight:bold;color:#ff3030}
+.status{color:#35d68a;font-size:12px}
+h1{font-size:27px;margin-top:35px}
+.sub{color:#8993a6;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.card{
+ background:#111824;border:1px solid #263244;
+ border-radius:13px;padding:17px;margin-top:15px;
+}
+.card h3{font-size:13px;color:#aab5c7;margin:0 0 12px}
+.value{font-size:24px;font-weight:bold}
+.green{color:#35d68a}
+.red{color:#ff4545}
+button,select{
+ background:#192334;color:white;border:1px solid #34435a;
+ border-radius:8px;padding:12px;font-size:14px;
+}
+button{cursor:pointer}
+.primary{background:#c62828;border:0;width:100%;margin-top:12px}
+.full{grid-column:1/-1}
+table{width:100%;font-size:12px;border-collapse:collapse}
+td,th{text-align:left;padding:12px 4px;border-bottom:1px solid #263244}
+th{color:#8993a6}
+input{background:#192334;color:white;border:1px solid #34435a;padding:12px;width:100%;border-radius:8px}
+footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">ONLY UP 🚀 V5</div>
+ <div class="status">● PAPER MODE</div>
+</header>
+
+<h1>Trading Dashboard</h1>
+<p class="sub">Your trading command center</p>
+
+<div class="grid">
+ <div class="card">
+  <h3>Paper Balance</h3>
+  <div class="value" id="balance">$1,000.00</div>
+ </div>
+ <div class="card">
+  <h3>Total Profit/Loss</h3>
+  <div class="value green" id="profit">$0.00</div>
+ </div>
+ <div class="card">
+  <h3>Open Trades</h3>
+  <div class="value" id="trades">0</div>
+ </div>
+ <div class="card">
+  <h3>Trading Status</h3>
+  <div class="value green">READY</div>
+ </div>
+</div>
+
+<div class="card">
+ <h3>MARKET SELECTION</h3>
+ <select id="market" style="width:100%">
+  <option>BTC/USD</option>
+  <option>ETH/USD</option>
+  <option>EUR/USD</option>
+  <option>ALL MARKETS</option>
+ </select>
+ <p class="sub">Market data connection: Not connected</p>
+</div>
+
+<div class="card">
+ <h3>ONLY UP SIGNAL ENGINE</h3>
+ <div class="value" id="signal">WAITING</div>
+ <p class="sub">Signals will appear when a market data feed is connected.</p>
+ <button class="primary" onclick="alert('Signal engine is awaiting market data.')">CHECK SIGNAL</button>
+</div>
+
+<div class="card">
+ <h3>PAPER TRADING</h3>
+ <label class="sub">Trade amount ($)</label>
+ <input id="amount" type="number" value="10" min="1">
+ <button class="primary" onclick="paperTrade('BUY')">SIMULATE BUY</button>
+ <button class="primary" onclick="paperTrade('SELL')">SIMULATE SELL</button>
+ <p class="sub">Simulation only. No real money is used.</p>
+</div>
+
+<div class="card full">
+ <h3>TRADE HISTORY</h3>
+ <table>
+ <thead><tr><th>MARKET</th><th>ACTION</th><th>AMOUNT</th></tr></thead>
+ <tbody id="history">
+ <tr><td colspan="3">No trades yet</td></tr>
+ </tbody>
+ </table>
+</div>
+
+<footer>ONLY UP V5 • PAPER TRADING ONLY • NOT FINANCIAL ADVICE</footer>
+
+<script>
+let balance=1000;
+let profit=0;
+let count=0;
+
+function update(){
+ document.getElementById('balance').textContent=
+ '$'+balance.toFixed(2);
+ document.getElementById('profit').textContent=
+ '$'+profit.toFixed(2);
+ document.getElementById('trades').textContent=count;
+}
+
+function paperTrade(action){
+ const amount=Number(document.getElementById('amount').value);
+ const market=document.getElementById('market').value;
+
+ if(!Number.isFinite(amount)||amount<=0){
+  alert('Enter a valid trade amount.');
+  return;
+ }
+ if(action==='BUY'&&amount>balance){
+  alert('Insufficient paper balance.');
+  return;
+ }
+ if(action==='BUY') balance-=amount;
+ else balance+=amount;
+
+ count++;
+ const row=document.createElement('tr');
+ [market,action,'$'+amount.toFixed(2)].forEach(value=>{
+  const cell=document.createElement('td');
+  cell.textContent=value;
+  row.appendChild(cell);
+ });
+ const history=document.getElementById('history');
+ if(count===1) history.innerHTML='';
+ history.prepend(row);
+ update();
+}
+update();
+</script>
+</body>
+</html>
