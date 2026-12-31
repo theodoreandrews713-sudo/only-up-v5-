@@ -166,6 +166,31 @@ function calcSignal(symbol){
 
 
 async function loadSymbol(name){
+
+  // EUR/USD uses our Cloudflare Worker
+  if(name === 'EUR/USD'){
+    const response = await fetch(
+      'https://only-up-v5-forex.theodoreandrews713.workers.dev/',
+      {cache:'no-store'}
+    );
+
+    if(!response.ok){
+      throw new Error('EUR/USD Worker unavailable');
+    }
+
+    const data = await response.json();
+
+    prices[name] = Number(data.price);
+
+    candles[name] = data.candles.map(x => ({
+      close:Number(x.close)
+    }));
+
+    signals[name] = calcSignal(name);
+    return;
+  }
+
+  // BTC/USD and ETH/USD continue using Coinbase
   const symbol = symbols[name];
 
   const [ticker,klines] = await Promise.all([
