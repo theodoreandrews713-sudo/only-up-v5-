@@ -112,6 +112,7 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
 let balance = 1000;
 let profit = 0;
 let count = 0;
+let openPositions = [];
 
 const symbols = {
   "BTC/USD": "BTC-USD",
@@ -297,37 +298,101 @@ function checkSignal(){
   renderDashboard();
 }
 
+ 
 function paperTrade(action){
   const amount = Number($('amount').value);
   const market = $('market').value;
+  const price = prices[market];
 
-  if(!Number.isFinite(amount) || amount<=0){
-    alert('Enter a valid trade amount.');
+  if(market === 'ALL MARKETS'){
+    alert('Select one market first.');
     return;
   }
 
-  if(amount > balance){
-    alert('Insufficient paper balance.');
+  if(!Number.isFinite(price) || price <= 0){
+    alert('Market price is not available yet.');
     return;
   }
-
-  balance -= amount;
-  count++;
-
-  const row = document.createElement('tr');
-
-  [market,action,'$'+amount.toFixed(2)].forEach(value=>{
-    const cell = document.createElement('td');
-    cell.textContent = value;
-    row.appendChild(cell);
-  });
 
   const history = $('history');
-  if(count===1) history.innerHTML='';
-  history.prepend(row);
+
+  function addHistory(market, action, amount){
+    if(history.querySelector('td[colspan="3"]')){
+      history.innerHTML = '';
+    }
+
+    const row = document.createElement('tr');
+
+    [market, action, '$' + amount.toFixed(2)].forEach(value=>{
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      row.appendChild(cell);
+    });
+
+    history.prepend(row);
+  }
+
+  if(action === 'BUY'){
+    if(!Number.isFinite(amount) || amount <= 0){
+      alert('Enter a valid trade amount.');
+      return;
+    }
+
+    if(amount > balance){
+      alert('Insufficient paper balance.');
+      return;
+    }
+
+    openPositions.push({
+      market: market,
+      entryPrice: price,
+      amount: amount,
+      units: amount / price
+    });
+
+    balance -= amount;
+    count = openPositions.length;
+
+    addHistory(market, 'BUY', amount);
+  }
+
+  else if(action === 'SELL'){
+    const positions = openPositions.filter(p => p.market === market);
+
+    if(positions.length === 0){
+      alert('No open position for ' + market);
+      return;
+    }
+
+    let totalReturn = 0;
+    let totalProfit = 0;
+
+    positions.forEach(position=>{
+      const proceeds = position.units * price;
+      totalReturn += proceeds;
+      totalProfit += proceeds - position.amount;
+    });
+
+    balance += totalReturn;
+    profit += totalProfit;
+
+    openPositions = openPositions.filter(p => p.market !== market);
+    count = openPositions.length;
+
+    addHistory(
+      market,
+      'SELL (' + (totalProfit >= 0 ? '+' : '') +
+      totalProfit.toFixed(2) + ')',
+      totalReturn
+    );
+  }
+
+  $('profit').className = 'value ' + (profit >= 0 ? 'green' : 'red');
 
   update();
 }
+
+
 
 $('market').addEventListener('change',renderDashboard);
 
