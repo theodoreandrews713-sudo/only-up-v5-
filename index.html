@@ -114,9 +114,9 @@ let profit = 0;
 let count = 0;
 
 const symbols = {
-  "BTC/USD": "BTCUSDT",
-  "ETH/USD": "ETHUSDT",
-  "EUR/USD": "EURUSDT"
+  "BTC/USD": "BTC-USD",
+  "ETH/USD": "ETH-USD",
+  "EUR/USD": "EUR-USD"
 };
 
 let prices = {};
@@ -152,7 +152,7 @@ function calcSignal(symbol){
     else losses -= change;
   }
 
-  const rs = losses === 0 ? 100 : gains/losses;
+  const rs = losses === 0 ? Infinity : gains/losses;
   const rsi = 100-(100/(1+rs));
 
   if(fast > slow && rsi >= 50 && rsi <= 68)
@@ -164,24 +164,38 @@ function calcSignal(symbol){
   return 'WAIT';
 }
 
+
 async function loadSymbol(name){
   const symbol = symbols[name];
 
   const [ticker,klines] = await Promise.all([
-    fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`,{cache:'no-store'}),
-    fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=15m&limit=60`,{cache:'no-store'})
+    fetch(`https://api.exchange.coinbase.com/products/${symbol}/ticker`,{
+      cache:'no-store',
+      headers:{'Accept':'application/json'}
+    }),
+    fetch(`https://api.exchange.coinbase.com/products/${symbol}/candles?granularity=900`,{
+      cache:'no-store',
+      headers:{'Accept':'application/json'}
+    })
   ]);
 
-  if(!ticker.ok || !klines.ok)
-    throw new Error('Market data unavailable: '+name);
+  if(!ticker.ok || !klines.ok){
+    throw new Error('Coinbase market data unavailable: '+name);
+  }
 
   const t = await ticker.json();
   const k = await klines.json();
 
   prices[name] = Number(t.price);
-  candles[name] = k.map(x=>({close:Number(x[4])}));
+
+  candles[name] = k
+    .slice()
+    .reverse()
+    .map(x=>({close:Number(x[4])}));
+
   signals[name] = calcSignal(name);
 }
+
 
 function renderDashboard(){
   const selected = $('market').value;
