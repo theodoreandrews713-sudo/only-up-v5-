@@ -294,8 +294,37 @@ async function refresh(){
 
   renderDashboard();
 }
-function checkSignal(){
-  renderDashboard();
+async function checkSignal(){
+  const button = document.querySelector(
+    'button[onclick="checkSignal()"]'
+  );
+
+  button.disabled = true;
+  button.textContent = 'UPDATING...';
+
+  try {
+    const selected = $('market').value;
+
+    if(selected === 'ALL MARKETS'){
+      await Promise.all(
+        Object.keys(symbols).map(loadSymbol)
+      );
+    } else {
+      await loadSymbol(selected);
+    }
+
+    renderDashboard();
+
+    $('feedStatus').textContent =
+      'Market data connection: LIVE — Just refreshed';
+
+  } catch(error) {
+    $('feedStatus').textContent =
+      'Market data refresh failed. Try again.';
+  } finally {
+    button.disabled = false;
+    button.textContent = 'CHECK SIGNAL';
+  }
 }
 
  
