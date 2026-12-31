@@ -76,14 +76,14 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
   <option>EUR/USD</option>
   <option>ALL MARKETS</option>
  </select>
- <p class="sub">Market data connection: Not connected</p>
+ <p class="sub" id="feedStatus">Market data connection: Connecting...</p>
 </div>
 
 <div class="card">
  <h3>ONLY UP SIGNAL ENGINE</h3>
  <div class="value" id="signal">WAITING</div>
  <p class="sub">Signals will appear when a market data feed is connected.</p>
- <button class="primary" onclick="alert('Signal engine is awaiting market data.')">CHECK SIGNAL</button>
+ <button class="primary" onclick="checkSignal()">CHECK SIGNAL</button>
 </div>
 
 <div class="card">
@@ -106,48 +106,185 @@ footer{text-align:center;color:#647086;font-size:11px;margin:30px 0}
 </div>
 
 <footer>ONLY UP V5 • PAPER TRADING ONLY • NOT FINANCIAL ADVICE</footer>
+ 
 
 <script>
-let balance=1000;
-let profit=0;
-let count=0;
+let balance = 1000;
+let profit = 0;
+let count = 0;
+
+const symbols = {
+  "BTC/USD": "BTCUSDT",
+  "ETH/USD": "ETHUSDT",
+  "EUR/USD": "EURUSDT"
+};
+
+let prices = {};
+let candles = {};
+let signals = {};
+
+const $ = id => document.getElementById(id);
 
 function update(){
- document.getElementById('balance').textContent=
- '$'+balance.toFixed(2);
- document.getElementById('profit').textContent=
- '$'+profit.toFixed(2);
- document.getElementById('trades').textContent=count;
+  $('balance').textContent = '$' + balance.toFixed(2);
+  $('profit').textContent = '$' + profit.toFixed(2);
+  $('trades').textContent = count;
+}
+
+function calcSignal(symbol){
+  const data = candles[symbol];
+  if(!data || data.length < 25) return 'WAIT';
+
+  const closes = data.map(x => x.close);
+
+  const sma = (arr,n) =>
+    arr.slice(-n).reduce((a,b)=>a+b,0)/n;
+
+  const fast = sma(closes,9);
+  const slow = sma(closes,21);
+
+  let gains = 0;
+  let losses = 0;
+
+  for(let i=closes.length-14;i<closes.length;i++){
+    const change = closes[i]-closes[i-1];
+    if(change > 0) gains += change;
+    else losses -= change;
+  }
+
+  const rs = losses === 0 ? 100 : gains/losses;
+  const rsi = 100-(100/(1+rs));
+
+  if(fast > slow && rsi >= 50 && rsi <= 68)
+    return 'BUY';
+
+  if(fast < slow && rsi >= 32 && rsi < 50)
+    return 'SELL';
+
+  return 'WAIT';
+}
+
+async function loadSymbol(name){
+  const symbol = symbols[name];
+
+  const [ticker,klines] = await Promise.all([
+    fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`,{cache:'no-store'}),
+    fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=15m&limit=60`,{cache:'no-store'})
+  ]);
+
+  if(!ticker.ok || !klines.ok)
+    throw new Error('Market data unavailable: '+name);
+
+  const t = await ticker.json();
+  const k = await klines.json();
+
+  prices[name] = Number(t.price);
+  candles[name] = k.map(x=>({close:Number(x[4])}));
+  signals[name] = calcSignal(name);
+}
+
+function renderDashboard(){
+  const selected = $('market').value;
+  const signal = $('signal');
+  const details = signal.nextElementSibling;
+
+  if(selected === 'ALL MARKETS'){
+    const available = Object.keys(signals);
+
+    if(!available.length){
+      signal.textContent = 'WAITING';
+      details.textContent = 'Waiting for market data.';
+      return;
+    }
+
+    signal.textContent = 'MULTI-MARKET';
+    details.textContent = available.map(name =>
+      `${name}: ${signals[name]} ($${prices[name].toFixed(2)})`
+    ).join(' | ');
+
+    return;
+  }
+
+  if(!signals[selected]){
+    signal.textContent = 'WAITING';
+    details.textContent = 'Waiting for market data.';
+    return;
+  }
+
+  signal.textContent = signals[selected];
+  signal.className = 'value ' +
+    (signals[selected] === 'BUY' ? 'green' :
+     signals[selected] === 'SELL' ? 'red' : '');
+
+  details.textContent =
+    `Price: $${prices[selected].toFixed(2)} | 15-minute analysis`;
+}
+
+async function refresh(){
+  $('feedStatus').textContent = 'Market data connection: Connecting...';
+
+  const results = await Promise.allSettled(
+    Object.keys(symbols).map(loadSymbol)
+  );
+
+  const successful = results.filter(x=>x.status==='fulfilled').length;
+
+  if(successful === 0){
+    $('feedStatus').textContent = 'Market data connection: ERROR';
+    $('signal').textContent = 'WAITING';
+    return;
+  }
+
+  $('feedStatus').textContent =
+    successful === 3
+      ? 'Market data connection: LIVE'
+      : 'Market data connection: PARTIAL';
+
+  renderDashboard();
+}
+
+function checkSignal(){
+  renderDashboard();
 }
 
 function paperTrade(action){
- const amount=Number(document.getElementById('amount').value);
- const market=document.getElementById('market').value;
+  const amount = Number($('amount').value);
+  const market = $('market').value;
 
- if(!Number.isFinite(amount)||amount<=0){
-  alert('Enter a valid trade amount.');
-  return;
- }
- if(action==='BUY'&&amount>balance){
-  alert('Insufficient paper balance.');
-  return;
- }
- if(action==='BUY') balance-=amount;
- else balance+=amount;
+  if(!Number.isFinite(amount) || amount<=0){
+    alert('Enter a valid trade amount.');
+    return;
+  }
 
- count++;
- const row=document.createElement('tr');
- [market,action,'$'+amount.toFixed(2)].forEach(value=>{
-  const cell=document.createElement('td');
-  cell.textContent=value;
-  row.appendChild(cell);
- });
- const history=document.getElementById('history');
- if(count===1) history.innerHTML='';
- history.prepend(row);
- update();
+  if(amount > balance){
+    alert('Insufficient paper balance.');
+    return;
+  }
+
+  balance -= amount;
+  count++;
+
+  const row = document.createElement('tr');
+
+  [market,action,'$'+amount.toFixed(2)].forEach(value=>{
+    const cell = document.createElement('td');
+    cell.textContent = value;
+    row.appendChild(cell);
+  });
+
+  const history = $('history');
+  if(count===1) history.innerHTML='';
+  history.prepend(row);
+
+  update();
 }
+
+$('market').addEventListener('change',renderDashboard);
+
 update();
+refresh();
+setInterval(refresh,30000);
 </script>
+
 </body>
 </html>
